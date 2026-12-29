@@ -13,5 +13,7 @@ uint8_t SPI_Receive(uint8_t *data);
 uint8_t SPI_TransmitReceive(uint8_t data,uint8_t *received);
 uint8_t SPI_TransmitBuffer(uint8_t *data, uint16_t length);
 uint8_t SPI_ReceiveBuffer(uint8_t *data, uint16_t length);
+uint8_t	SPI_Error_Checker(void);
+void SPI_Error_Handler(uint8_t error);
 
 #endif

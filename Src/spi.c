@@ -77,8 +77,60 @@ void SPI_Init(void)
 		SPI_Enable();
 }
 
+uint8_t	SPI_Error_Checker(void)
+{
+	uint32_t SR= SPI_SR;
+
+	if(SR & (1U<<5U)) // mode fault
+	{
+		return 5U;
+	}
+	if(SR & (1U<<6U)) // Overrun flag
+		{
+			return 6U;
+		}
+	if(SR & (1U<<8U)) // frame format error
+		{
+			return 8U;
+		}
+	if(SR & (1U<<4U)) // CRC error flag
+		{
+			return 4U;
+		}
+
+	return 0U;
+
+}
+void SPI_Error_Handler(uint8_t error)
+{
+	if(error==6U) // overrun error handling
+	{
+		(void) SPI_DR;
+		(void) SPI_SR;
+	}
+	else if(error==5U) // this is NSS related error handling
+	{
+		(void) SPI_SR;
+
+		SPI_CR1 |= (1U<<2U);  // Restore master mode
+		SPI_CR1 |= (1U<<8U);  // Restore SSM
+		SPI_CR1 |= (1U<<9U);  // Restore SSI
+
+		SPI_Enable(); // writing CR1 in SPI_Init itself...
+	}
+
+}
+
+
 uint8_t SPI_Transmit(uint8_t data)
 {
+	uint8_t error = SPI_Error_Checker();
+
+	if(error != 0U)
+	{
+	    SPI_Error_Handler(error);
+	    return 0U;
+	}
 
 	int i;
 	for(i=0;i<1000000;i++)
@@ -112,12 +164,31 @@ uint8_t SPI_Transmit(uint8_t data)
 	if(i==1000000)
 		return 0U;
 
+    error = SPI_Error_Checker();
+
+	if(error != 0U)
+	{
+	    SPI_Error_Handler(error);
+	    return 0U;
+	}
+
 	return 1U;
 
 }
 
 uint8_t SPI_Receive(uint8_t *data)
 {
+
+	if(data == NULL)
+	    return 0U;
+
+	uint8_t error = SPI_Error_Checker();
+
+	if(error != 0U)
+	{
+	    SPI_Error_Handler(error);
+	    return 0U;
+	}
 
 	if(data==NULL)
 		return 0U;
@@ -155,12 +226,31 @@ uint8_t SPI_Receive(uint8_t *data)
 	if(i==1000000)
 		return 0U;
 
+	error = SPI_Error_Checker();
+
+	if(error != 0U)
+	{
+	    SPI_Error_Handler(error);
+	    return 0U;
+	}
 
 	return 1U;
 }
 
 uint8_t SPI_TransmitReceive(uint8_t data,uint8_t *received)
 {
+
+	if(received == NULL)
+	    return 0U;
+
+	uint8_t error = SPI_Error_Checker();
+
+	if(error != 0U)
+	{
+	    SPI_Error_Handler(error);
+	    return 0U;
+	}
+
 	if(received==NULL)
 		return 0U;
 
@@ -196,6 +286,14 @@ uint8_t SPI_TransmitReceive(uint8_t data,uint8_t *received)
 
 	if(i==1000000)
 		return 0U;
+
+	 error = SPI_Error_Checker();
+
+	if(error != 0U)
+	{
+	    SPI_Error_Handler(error);
+	    return 0U;
+	}
 
 
 	return 1U;
