@@ -1,6 +1,6 @@
+
 #include "spi.h"
 #include "uart.h"
-
 
 void SPI_CS_LOW(void)
 {
@@ -22,25 +22,35 @@ void PrintHex(uint8_t value)
 
 int main(void)
 {
-    uint8_t response = 0xFF;
     uint8_t clocks[10];
+    uint8_t cmd0[6]={0x40,0x00,0x00,0x00,0x00,0x95};
+    uint8_t response[10]={0};
+    uint8_t received_data[16]={0};
+    uint8_t response_index=0xFF;
+
+    uint8_t tx_rx_data[16]={
+        0x40,0x00,0x00,0x00,0x00,0x95,
+        0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+        0xFF,0xFF,0xFF,0xFF
+    };
 
     SystemClock_Config();
-
     USART2_Init();
 
-    USART2_WriteString("\r\nSPI SD CARD TEST\r\n");
+    USART2_WriteString("\r\nSPI INTERRUPT DRIVER TEST\r\n");
 
     SPI_Init();
 
     USART2_WriteString("SPI INITIALIZED\r\n");
 
-    for(int i=0; i<10; i++)
-        clocks[i] = 0xFF;
+    for(int i=0;i<10;i++)
+    {
+        clocks[i]=0xFF;
+    }
 
     SPI_CS_HIGH();
 
-    if(!SPI_TransmitBuffer(clocks,10))
+    if(!SPI_TransmitBuffer(clocks,10U))
     {
         USART2_WriteString("INITIAL CLOCK FAILED\r\n");
         while(1);
@@ -48,45 +58,112 @@ int main(void)
 
     USART2_WriteString("80 CLOCKS SENT\r\n");
 
+
+    USART2_WriteString("\r\nTX INTERRUPT TEST\r\n");
+
     SPI_CS_LOW();
 
-    USART2_WriteString("SENDING CMD0\r\n");
-
-    SPI_Transmit(0x40);
-    SPI_Transmit(0x00);
-    SPI_Transmit(0x00);
-    SPI_Transmit(0x00);
-    SPI_Transmit(0x00);
-    SPI_Transmit(0x95);
-
-    for(int i=0; i<10; i++)
+    if(!SPI_Transmit_IT(cmd0,6U))
     {
-        if(!SPI_Receive(&response))
+        USART2_WriteString("TX START FAILED\r\n");
+        SPI_CS_HIGH();
+        while(1);
+    }
+
+    while(!SPI_TransferComplete() && !SPI_TransferError());
+
+    if(SPI_TransferError())
+    {
+        USART2_WriteString("TX ERROR\r\n");
+        SPI_CS_HIGH();
+        while(1);
+    }
+
+    while(SPI_SR & (1U<<7U));
+
+    USART2_WriteString("TX COMPLETE\r\n");
+
+
+    USART2_WriteString("\r\nRX INTERRUPT TEST\r\n");
+
+    if(!SPI_Receive_IT(response,10U))
+    {
+        USART2_WriteString("RX START FAILED\r\n");
+        SPI_CS_HIGH();
+        while(1);
+    }
+
+    while(!SPI_TransferComplete() && !SPI_TransferError());
+
+    if(SPI_TransferError())
+    {
+        USART2_WriteString("RX ERROR\r\n");
+        SPI_CS_HIGH();
+        while(1);
+    }
+
+    while(SPI_SR & (1U<<7U));
+
+    for(int i=0;i<10;i++)
+    {
+        if((response[i]&0x80U)==0U)
         {
-            USART2_WriteString("SPI RECEIVE FAILED\r\n");
+            response_index=i;
             break;
         }
-
-        if((response & 0x80U) == 0U)
-            break;
     }
 
     SPI_CS_HIGH();
 
     SPI_Transmit(0xFF);
 
-    USART2_WriteString("CMD0 RESPONSE: 0x");
-    PrintHex(response);
-    USART2_WriteString("\r\n");
-
-    if(response == 0x01)
+    if(response_index!=0xFF)
     {
-        USART2_WriteString("CMD0 PASSED - SD CARD IN IDLE STATE\r\n");
+        USART2_WriteString("RX RESPONSE: 0x");
+        PrintHex(response[response_index]);
+        USART2_WriteString("\r\nRX COMPLETE\r\n");
     }
     else
     {
-        USART2_WriteString("CMD0 FAILED\r\n");
+        USART2_WriteString("NO VALID RESPONSE\r\n");
     }
+
+
+    USART2_WriteString("\r\nTX/RX INTERRUPT TEST\r\n");
+
+    SPI_CS_LOW();
+
+    if(!SPI_TransmitReceive_IT(tx_rx_data,received_data,16U))
+    {
+        USART2_WriteString("TX/RX START FAILED\r\n");
+        SPI_CS_HIGH();
+        while(1);
+    }
+
+    while(!SPI_TransferComplete() && !SPI_TransferError());
+
+    if(SPI_TransferError())
+    {
+        USART2_WriteString("TX/RX ERROR\r\n");
+        SPI_CS_HIGH();
+        while(1);
+    }
+
+    while(SPI_SR & (1U<<7U));
+
+    SPI_CS_HIGH();
+
+    USART2_WriteString("TX/RX RECEIVED: ");
+
+    for(int i=0;i<16;i++)
+    {
+        PrintHex(received_data[i]);
+        USART2_WriteChar(' ');
+    }
+
+    USART2_WriteString("\r\nTX/RX COMPLETE\r\n");
+
+    USART2_WriteString("\r\nSPI INTERRUPT TEST FINISHED\r\n");
 
     while(1);
 }
